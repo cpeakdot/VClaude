@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>VClaude</title>
+<link rel="stylesheet" href="overlay.css">
+</head>
+<body>
+<div id="ov">
+  <div class="hdr" id="hdr">
+    <div class="logo"></div>
+    <div class="title">VClaude</div>
+    <span class="attn" id="attn"></span>
+    <div class="pill">
+      <div class="pdots" id="pdots"></div>
+      <div class="pbar" id="pbar"><i></i></div>
+      <span class="pnum" id="pnum">5h –</span>
+    </div>
+    <div class="btns">
+      <div class="ib" id="bCT" title="Click-through (Ctrl+Alt+V)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 2l9 5-4 1-2 4z"/></svg></div>
+      <div class="ib" id="bPin" title="Pin: always on top"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 2h4l-.5 4 2.5 2.5H4L6.5 6z"/><path d="M8 8.5V14"/></svg></div>
+      <div class="ib" id="bMin" title="Collapse to pill"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 10l4-4 4 4"/></svg></div>
+    </div>
+    <div class="ctbadge">click-through · <kbd>Ctrl+Alt+V</kbd></div>
+  </div>
+  <div class="body">
+    <div class="limits">
+      <div class="lim"><span class="k">5h</span><div class="bar" id="b5"><div class="f"></div><div class="pace"></div></div><span class="v" id="v5"></span></div>
+      <div class="lim"><span class="k">7d</span><div class="bar" id="b7"><div class="f"></div><div class="pace"></div></div><span class="v" id="v7"></span></div>
+    </div>
+    <div class="sec"><span>Sessions</span><span id="cnt"></span></div>
+    <div id="rows"></div>
+    <div class="empty" id="empty">No live sessions</div>
+    <div class="more" id="more"></div>
+    <div class="ftr" id="ftr"></div>
+  </div>
+</div>
+<script src="overlay.js"></script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+{
+  "name": "vclaude",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Desktop overlay for live Claude Code sessions and usage limits",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "author": "Ozkan",
+  "build": {
+    "appId": "games.giby.vclaude",
+    "productName": "VClaude",
+    "copyright": "Giby Games",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "VClaude",
+      "runAfterFinish": true
+    }
+  }
+}
