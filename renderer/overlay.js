@@ -165,7 +165,8 @@ function rowHTML() {
   <div class="st"></div>
   <div style="min-width:0"><div class="nm"></div><div class="sub"></div></div>
   <div class="rt"><div class="ctx"><div class="f"></div><div class="cm"></div></div><div class="tm"></div></div>
- </div>`;
+ </div>
+ <div class="ags"></div><div class="agm"></div>`;
 }
 
 function subText(s) {
@@ -176,6 +177,60 @@ function subText(s) {
   if (s.state === 'thinking') return w;
   if (s.state === 'idle') return `${w} ${age}`;
   return `${w} · ${age} ago`;
+}
+
+/* ---------- subagent sub-rows ---------- */
+
+function agentText(a, now) {
+  const word = Object.hasOwn(WORD, a.state) ? WORD[a.state] : esc(a.state);
+  const tool = a.tool && a.state !== 'done' ? ` <code>${esc(toolLabel(a.tool))}</code>` : '';
+  const age = Number.isFinite(a.since) && a.state !== 'done' ? ` · ${dur(now - a.since)}` : '';
+  return `↳ ${esc(a.type || 'agent')} · <span class="w">${word}</span>${tool}${age}`;
+}
+
+function capAgents(agents, max) {
+  const list = Array.isArray(agents) ? agents : [];
+  return { shown: list.slice(0, max), more: Math.max(0, list.length - max) };
+}
+
+function createAgentRow(a) {
+  const el = document.createElement('div');
+  el.className = 'ag' + (firstPaint ? '' : ' enter');
+  el.addEventListener('animationend', () => el.classList.remove('enter'), { once: true });
+  el.dataset.id = a.id;
+  el.innerHTML = '<div class="ast"></div><div class="atx"></div>';
+  return el;
+}
+
+function updateAgentRow(el, a) {
+  if (el.dataset.s !== a.state) {
+    el.dataset.s = a.state;
+    el.querySelector('.ast').innerHTML = ICON[stateKey(a.state)];
+    el.style.setProperty('--c', `var(--${stateKey(a.state)})`);
+  }
+  el.querySelector('.atx').innerHTML = agentText(a, Date.now());
+}
+
+function removeAgentRow(el) {
+  if (isReduced()) return el.remove();
+  el.classList.add('leave');
+  const h = el.getBoundingClientRect().height;
+  el.animate([{ height: h + 'px', opacity: 1 }, { height: '0px', opacity: 0 }], { duration: 220, easing: 'cubic-bezier(0,0,0,1)' })
+    .finished.then(() => el.remove(), () => el.remove());
+}
+
+function renderAgents(r, s) {
+  const box = r.querySelector('.ags');
+  const { shown, more } = capAgents(s.agents, 3);
+  const keep = new Set(shown.map(a => a.id));
+  box.querySelectorAll('.ag:not(.leave)').forEach(el => { if (!keep.has(el.dataset.id)) removeAgentRow(el); });
+  shown.forEach(a => {
+    let el = box.querySelector(`.ag:not(.leave)[data-id="${CSS.escape(String(a.id))}"]`);
+    if (!el) el = createAgentRow(a);
+    updateAgentRow(el, a);
+    box.appendChild(el);
+  });
+  r.querySelector('.agm').textContent = more ? `+${more} more` : '';
 }
 
 function sorted() {
@@ -223,6 +278,7 @@ function updateRow(r, s) {
   r.querySelector('.nm').textContent = s.name;
   r.querySelector('.sub').innerHTML = subText(s);
   updateContext(r, s);
+  renderAgents(r, s);
 }
 
 function flip(rows, first) {
@@ -280,6 +336,7 @@ function tick() {
     const s = sessions.find(x => x.id === r.dataset.id);
     if (!s) return;
     r.querySelector('.sub').innerHTML = subText(s);
+    renderAgents(r, s);
   });
   renderLimits();
 }

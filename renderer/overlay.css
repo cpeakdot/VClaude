@@ -75,6 +75,17 @@ kbd{font:10px var(--mono);background:#232838;border:1px solid #33394a;border-rad
 .sub .w{color:var(--c);font-weight:600;transition:color var(--fast)}
 .sub code{font:11px var(--mono);color:#c6cbe0}
 .rt{text-align:right}
+.ags:empty,.agm:empty{display:none}
+.ags{padding:0 6px 4px 36px;display:grid}
+.ag{display:grid;grid-template-columns:16px 1fr;gap:6px;align-items:center;height:20px;overflow:hidden}
+.ag.enter{animation:enter 220ms var(--ease)}
+.ast{width:16px;height:16px;border-radius:5px;display:grid;place-items:center;color:var(--c);background:color-mix(in srgb,var(--c) 15%,transparent);transition:color var(--fast),background var(--fast)}
+.ast svg{width:10px;height:10px}
+.ag[data-s=thinking] .ast{animation:breath 2s ease-in-out infinite}
+.atx{font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.atx .w{color:var(--c);font-weight:600;transition:color var(--fast)}
+.atx code{font:10.5px var(--mono);color:#c6cbe0}
+.agm{padding:0 6px 5px 58px;font-size:10.5px;color:var(--faint)}
 .ctx{position:relative;height:4px;border-radius:2px;background:rgba(255,255,255,.07);margin:3px 0 4px}
 .ctx .f{position:absolute;inset:0 auto 0 0;width:0;border-radius:2px;background:#8b93a8;transition:width var(--normal) var(--ease),background var(--fast)}
 .ctx.warn .f{background:var(--warn)}
