@@ -27,6 +27,14 @@
       "renderer/**/*",
       "package.json"
     ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": true
+    },
     "win": {
       "target": "nsis",
       "icon": "build/icon.ico"
@@ -40,5 +48,8 @@
       "shortcutName": "VClaude",
       "runAfterFinish": true
     }
+  },
+  "dependencies": {
+    "electron-log": "^5.4.4"
   }
 }

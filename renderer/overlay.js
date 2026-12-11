@@ -30,7 +30,7 @@ function esc(s) {
 }
 
 function fmtK(n) {
-  if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+  if (n >= 999.5e3) return (n / 1e6).toFixed(2) + 'M';
   if (n >= 1e3) return Math.round(n / 1e3) + 'k';
   return '' + n;
 }
@@ -38,6 +38,7 @@ function fmtK(n) {
 function dur(ms) {
   ms = Math.max(0, ms);
   const s = Math.floor(ms / 1e3), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  if (h >= 24) return `${Math.floor(h / 24)}d ${h % 24}h`;
   if (h) return `${h}h ${String(m).padStart(2, '0')}m`;
   if (m) return `${m}m ${String(x).padStart(2, '0')}s`;
   return `${x}s`;
@@ -47,6 +48,14 @@ function lvl(p) {
   if (p >= 85) return 'bad';
   if (p >= 60) return 'warn';
   return '';
+}
+
+function stateKey(state) {
+  return Object.hasOwn(ICON, state) ? state : 'idle';
+}
+
+function rank(state) {
+  return Object.hasOwn(RANK, state) ? RANK[state] : 3;
 }
 
 function toolLabel(tool) {
@@ -71,39 +80,73 @@ function pulse(el) {
 function setBar(el, pct, pacePct) {
   const key = el.id;
   const level = lvl(pct);
+  const paceEl = el.querySelector('.pace');
   el.className = 'bar ' + level;
   el.querySelector('.f').style.width = Math.min(pct, 100) + '%';
-  el.querySelector('.pace').style.left = pacePct + '%';
+  paceEl.style.display = pacePct === null ? 'none' : '';
+  if (pacePct !== null) paceEl.style.left = pacePct + '%';
   if (prevLevel[key] !== null && prevLevel[key] !== level && level) pulse(el);
   prevLevel[key] = level;
 }
 
+/* prevLevel null = no value shown since launch. A clear before the first value keeps null, so the first value does not pulse. */
 function clearBar(el, valueEl) {
   el.className = 'bar none';
   el.querySelector('.f').style.width = '0';
   valueEl.textContent = '–';
+  if (prevLevel[el.id] !== null) prevLevel[el.id] = '';
+}
+
+function hasUsage(limit) {
+  return !!limit && Number.isFinite(limit.used_percentage);
+}
+
+function hasResetTime(limit) {
+  return Number.isFinite(limit.resets_at);
+}
+
+function isPastReset(limit, now) {
+  return hasResetTime(limit) && now >= limit.resets_at * 1000;
+}
+
+function resetText(limit, now, short) {
+  if (!hasResetTime(limit)) return '–';
+  const text = dur(limit.resets_at * 1000 - now);
+  if (!short) return text;
+  return text.replace(/ \d+s$/, '');
+}
+
+function pacePercent(limit, now, windowMs) {
+  if (!hasResetTime(limit)) return null;
+  const left = limit.resets_at * 1000 - now;
+  return Math.min(100, Math.max(0, (windowMs - left) / windowMs * 100));
 }
 
 function renderLimit(barSel, valueSel, limit, windowMs, short) {
   const el = $(barSel), valueEl = $(valueSel);
-  if (!limit || !Number.isFinite(limit.used_percentage)) return clearBar(el, valueEl);
-  const resetMs = limit.resets_at * 1000;
-  const left = resetMs - Date.now();
-  const pace = Math.min(100, Math.max(0, (windowMs - left) / windowMs * 100));
-  setBar(el, limit.used_percentage, pace);
-  let text = dur(left);
-  if (short) text = text.replace(/ \d+s$/, '');
-  valueEl.innerHTML = `<b>${limit.used_percentage.toFixed(0)}%</b> · resets ${text}`;
+  const now = Date.now();
+  if (!hasUsage(limit)) return clearBar(el, valueEl);
+  if (isPastReset(limit, now)) {
+    clearBar(el, valueEl);
+    valueEl.innerHTML = '<b>–</b> · reset';
+    return;
+  }
+  setBar(el, limit.used_percentage, pacePercent(limit, now, windowMs));
+  valueEl.innerHTML = `<b>${limit.used_percentage.toFixed(0)}%</b> · resets ${resetText(limit, now, short)}`;
+}
+
+function clearPill(text) {
+  const p = $('#pbar');
+  p.className = 'pbar';
+  p.querySelector('i').style.width = '0';
+  $('#pnum').textContent = text;
 }
 
 function renderPill() {
   const five = limits && limits.fiveHour;
   const p = $('#pbar');
-  if (!five) {
-    p.className = 'pbar';
-    $('#pnum').textContent = '5h –';
-    return;
-  }
+  if (!hasUsage(five)) return clearPill('5h –');
+  if (isPastReset(five, Date.now())) return clearPill('5h reset');
   p.className = 'pbar ' + lvl(five.used_percentage);
   p.querySelector('i').style.width = Math.min(five.used_percentage, 100) + '%';
   $('#pnum').textContent = '5h ' + five.used_percentage.toFixed(0) + '%';
@@ -126,7 +169,7 @@ function rowHTML() {
 }
 
 function subText(s) {
-  const w = `<span class="w">${WORD[s.state] || esc(s.state)}</span>`;
+  const w = `<span class="w">${Object.hasOwn(WORD, s.state) ? WORD[s.state] : esc(s.state)}</span>`;
   const age = dur(Date.now() - s.since);
   if (s.state === 'waiting') return `${w} ${age}${s.tool ? ` · <code>${esc(toolLabel(s.tool))}</code>` : ''}`;
   if (s.state === 'tool') return `${w} <code>${esc(toolLabel(s.tool))}</code>`;
@@ -137,7 +180,7 @@ function subText(s) {
 
 function sorted() {
   return [...sessions].sort((a, b) =>
-    (RANK[a.state] ?? 3) - (RANK[b.state] ?? 3) || (a.state === 'waiting' ? a.since - b.since : b.since - a.since));
+    rank(a.state) - rank(b.state) || (a.state === 'waiting' ? a.since - b.since : b.since - a.since));
 }
 
 function createRow(s, isFirstPaint) {
@@ -152,8 +195,8 @@ function updateState(r, s) {
   if (r.dataset.s === s.state) return;
   const wasSet = r.dataset.s !== undefined;
   r.dataset.s = s.state;
-  r.querySelector('.st').innerHTML = ICON[s.state] || ICON.idle;
-  r.style.setProperty('--c', `var(--${s.state in ICON ? s.state : 'idle'})`);
+  r.querySelector('.st').innerHTML = ICON[stateKey(s.state)];
+  r.style.setProperty('--c', `var(--${stateKey(s.state)})`);
   if (s.state !== 'waiting' || !wasSet) return;
   r.classList.remove('ping');
   void r.offsetWidth;
@@ -162,7 +205,7 @@ function updateState(r, s) {
 
 function updateContext(r, s) {
   const cx = r.querySelector('.ctx');
-  if (!s.context) {
+  if (!s.context || !Number.isFinite(s.context.pct)) {
     cx.className = 'ctx';
     cx.querySelector('.f').style.width = '0';
     r.querySelector('.tm').textContent = '–';
@@ -223,7 +266,7 @@ function renderSummary(list) {
   $('#ov').classList.toggle('alerting', waiting > 0);
   $('#cnt').textContent = `${live} live`;
   $('#ftr').innerHTML = `<span><i class="d" style="background:var(--waiting)"></i>${waiting} waiting</span><span><i class="d" style="background:var(--tool)"></i>${working} working</span><span class="ver">${version ? 'v' + version : ''}</span>`;
-  $('#pdots').innerHTML = list.filter(s => s.state !== 'done').map(s => `<i style="--c:var(--${s.state in ICON ? s.state : 'idle'})"></i>`).join('');
+  $('#pdots').innerHTML = list.filter(s => s.state !== 'done').map(s => `<i style="--c:var(--${stateKey(s.state)})"></i>`).join('');
 }
 
 function render() {
@@ -235,7 +278,8 @@ function render() {
 function tick() {
   document.querySelectorAll('#rows .row').forEach(r => {
     const s = sessions.find(x => x.id === r.dataset.id);
-    if (s) r.querySelector('.sub').innerHTML = subText(s);
+    if (!s) return;
+    r.querySelector('.sub').innerHTML = subText(s);
   });
   renderLimits();
 }
@@ -284,8 +328,21 @@ function skipTransitions() {
   requestAnimationFrame(() => requestAnimationFrame(() => { ov.style.transition = ''; }));
 }
 
+function renderCtBadge(hotkeyOk) {
+  const badge = $('.ctbadge');
+  const button = $('#bCT');
+  if (hotkeyOk === false) {
+    badge.textContent = 'click-through · use tray menu';
+    button.title = 'Click-through (use tray menu)';
+    return;
+  }
+  badge.innerHTML = 'click-through · <kbd>Ctrl+Alt+V</kbd>';
+  button.title = 'Click-through (Ctrl+Alt+V)';
+}
+
 function applyUi(ui, instant) {
   if (ui.version) { version = ui.version; render(); }
+  renderCtBadge(ui.hotkeyOk);
   $('#bPin').classList.toggle('on', ui.pinned);
   $('#bCT').classList.toggle('on', ui.clickThrough);
   $('#ov').classList.toggle('ct', ui.clickThrough);
@@ -311,8 +368,14 @@ function wireMotionPreference() {
   mq.addEventListener('change', apply);
 }
 
+function blockFileDrop() {
+  document.addEventListener('dragover', e => e.preventDefault());
+  document.addEventListener('drop', e => e.preventDefault());
+}
+
 /* ---------- start ---------- */
 
+blockFileDrop();
 wireMotionPreference();
 wireControls();
 api.getUi().then(ui => {
