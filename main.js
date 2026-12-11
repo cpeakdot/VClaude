@@ -5,8 +5,12 @@ const os = require('os');
 const { execFile } = require('child_process');
 const { fileURLToPath } = require('url');
 
-/* The dev run must not share userData or the single-instance lock with the packaged exe. */
+/* Demo mode shows fake sessions: it reads and writes nothing in ~/.claude. */
+const DEMO = process.argv.includes('--demo');
+
+/* The dev run and the demo run must not share userData or the single-instance lock with the packaged exe. */
 function userDataName() {
+  if (DEMO) return 'VClaude-demo';
   if (!app.isPackaged) return 'VClaude-dev';
   return null;
 }
@@ -14,6 +18,7 @@ function userDataName() {
 if (userDataName()) app.setPath('userData', path.join(app.getPath('appData'), userDataName()));
 
 const log = require('electron-log/main');
+const { demoSnapshot } = require('./demo');
 
 const CLAUDE_DIR = path.join(os.homedir(), '.claude');
 const STATE_DIR = path.join(CLAUDE_DIR, 'vclaude', 'state');
@@ -41,6 +46,7 @@ const AGENT_STALE_MS = 10 * 60e3;
 const SETTLED_PARENT_STATES = ['idle', 'done', 'error'];
 const OWN_MOVE_TOLERANCE_PX = 2;
 const POLL_MS = 5000;
+const DEMO_TICK_MS = 1000;
 
 let win = null;
 let hotkeyOk = false;
@@ -386,7 +392,7 @@ function buildSnapshot() {
 
 /* Builds the snapshot and updates the tray. This also runs the state and status file cleanup. */
 function refreshSnapshot() {
-  const snap = buildSnapshot();
+  const snap = DEMO ? demoSnapshot(Date.now()) : buildSnapshot();
   updateTrayTooltip(snap);
   return snap;
 }
@@ -676,7 +682,7 @@ function rebuildTrayMenu() {
     { label: visible ? 'Hide' : 'Show', click: toggleVisible },
     { label: 'Pin', type: 'checkbox', checked: ui.pinned, click: () => setUi({ pinned: !ui.pinned }) },
     { label: 'Click-through (' + HOTKEY + ')', type: 'checkbox', checked: ui.clickThrough, click: () => setUi({ clickThrough: !ui.clickThrough }) },
-    { label: 'Start with Windows', type: 'checkbox', checked: isStartWithWindows(), click: toggleStartWithWindows },
+    { label: 'Start with Windows', type: 'checkbox', checked: isStartWithWindows(), click: toggleStartWithWindows, visible: !DEMO },
     { type: 'separator' },
     { label: 'Quit', click: () => app.quit() }
   ]));
@@ -763,7 +769,12 @@ function registerDisplayEvents() {
   screen.on('display-metrics-changed', keepOnScreen);
 }
 
+/* Demo mode only pushes the fake snapshot: no folders, no watchers, no PID query. */
 function startSnapshotLoop() {
+  if (DEMO) {
+    setInterval(() => runGuarded(pushSnapshot), DEMO_TICK_MS);
+    return;
+  }
   createFolders();
   WATCH_DIRS.forEach(watchFolder);
   setInterval(() => runGuarded(pollTick), POLL_MS);
