@@ -43,8 +43,11 @@ const PID_RECHECK_MS = 60e3;
 const LOCK_STALE_MS = 2000;
 const AGENT_HIDE_AFTER_DONE_MS = 5e3;
 const AGENT_STALE_MS = 10 * 60e3;
+const AGENT_OPEN_STALE_MS = 30 * 60e3; // Same as AGENT_IDLE_KEEP_MS in hooks/vclaude-hook.js.
+const AGENT_OPEN_STATES = ['tool', 'waiting'];
 const SETTLED_PARENT_STATES = ['idle', 'done', 'error'];
 const userNames = new Map();
+const quietTimes = new Map();
 const OWN_MOVE_TOLERANCE_PX = 2;
 const POLL_MS = 5000;
 const DEMO_TICK_MS = 1000;
@@ -323,13 +326,31 @@ function isSessionBusy(liveInfo) {
   return !!liveInfo && ACTIVE_STATUSES.includes(liveInfo.status);
 }
 
+/* The last time the session was not busy. An agent with no event after that time is dead, also when the next turn starts. */
+function quietTimeOf(id, liveInfo) {
+  if (!liveInfo) {
+    quietTimes.delete(id);
+    return 0;
+  }
+  if (typeof liveInfo.status === 'string' && !isSessionBusy(liveInfo)) quietTimes.set(id, liveInfo.statusUpdatedAt || 0);
+  return quietTimes.get(id) || 0;
+}
+
+/* No hook fires while a tool runs or a permission prompt is open: such an agent can be silent for longer. */
+function staleLimitOf(agent) {
+  return AGENT_OPEN_STATES.includes(agent.state) ? AGENT_OPEN_STALE_MS : AGENT_STALE_MS;
+}
+
 /* No hook fires for a subagent that dies with its parent turn: show it as done. doneAt is when it became stale. */
-function settledAgent(agent, parent, isBusy, now) {
+function settledAgent(agent, parent, isBusy, quietAt, now) {
   if (agent.state === 'done') return agent;
+  if ((agent.updatedAt || 0) < quietAt) {
+    return Object.assign({}, agent, { state: 'done', tool: null, doneAt: quietAt });
+  }
   if (!isBusy && SETTLED_PARENT_STATES.includes(parent.state)) {
     return Object.assign({}, agent, { state: 'done', tool: null, doneAt: parent.since || now });
   }
-  const staleAt = (agent.updatedAt || 0) + AGENT_STALE_MS;
+  const staleAt = (agent.updatedAt || 0) + staleLimitOf(agent);
   if (now < staleAt) return agent;
   return Object.assign({}, agent, { state: 'done', tool: null, doneAt: staleAt });
 }
@@ -343,11 +364,11 @@ function isObject(value) {
 }
 
 /* A hand-edited or broken state file can hold any value: an agent entry that is not an object is skipped. */
-function agentsOf(state, isBusy, now) {
+function agentsOf(state, isBusy, quietAt, now) {
   const agents = (state && state.agents) || {};
   return Object.keys(agents)
     .filter(id => isObject(agents[id]))
-    .map(id => settledAgent(Object.assign({ id }, agents[id]), state, isBusy, now))
+    .map(id => settledAgent(Object.assign({ id }, agents[id]), state, isBusy, quietAt, now))
     .filter(agent => isAgentVisible(agent, now))
     .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 }
@@ -376,7 +397,7 @@ function withRunningAgents(state, agents) {
 }
 
 function buildSession(id, savedState, liveInfo, status) {
-  const agents = agentsOf(savedState, isSessionBusy(liveInfo), Date.now());
+  const agents = agentsOf(savedState, isSessionBusy(liveInfo), quietTimeOf(id, liveInfo), Date.now());
   const state = withRunningAgents(savedState, agents);
   const cwd = cwdOf(state, liveInfo, status);
   return {
