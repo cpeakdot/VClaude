@@ -6,7 +6,7 @@ VClaude is a small overlay for Windows 11. It shows your live [Claude Code](http
 
 ## What it shows
 
-- One row for each live session, with the project name, the state and the current tool.
+- One row for each live session, with the name you gave the session (or the project folder name), the state and the current tool.
 - The states are Waiting, Error, Running, Thinking, Idle and Done. Each state has its own colour, icon and word.
 - A session that waits for your permission moves to the top of the list, with a timer for how long it has waited.
 - Subagents get a thin row under their session with the agent type, state and tool. Up to 3 show per session, then "+N more".

@@ -44,6 +44,7 @@ const LOCK_STALE_MS = 2000;
 const AGENT_HIDE_AFTER_DONE_MS = 5e3;
 const AGENT_STALE_MS = 10 * 60e3;
 const SETTLED_PARENT_STATES = ['idle', 'done', 'error'];
+const userNames = new Map();
 const OWN_MOVE_TOLERANCE_PX = 2;
 const POLL_MS = 5000;
 const DEMO_TICK_MS = 1000;
@@ -357,6 +358,16 @@ function cwdOf(state, liveInfo, status) {
   return cwds.find(cwd => typeof cwd === 'string' && cwd) || '';
 }
 
+/* Only a name that the user set ("user"), not a generated one ("auto"). The session file is gone after the end: keep the last name for the done row. */
+function userNameOf(id, liveInfo) {
+  if (!liveInfo) return userNames.get(id) || '';
+  const isUserName = liveInfo.nameSource === 'user' && typeof liveInfo.name === 'string';
+  const name = isUserName ? liveInfo.name.trim() : '';
+  if (name) userNames.set(id, name);
+  else userNames.delete(id);
+  return name;
+}
+
 /* An idle parent with a running background agent shows the same row as a parent that waits for an agent. */
 function withRunningAgents(state, agents) {
   if (!state || state.state !== 'idle') return state;
@@ -370,7 +381,7 @@ function buildSession(id, savedState, liveInfo, status) {
   const cwd = cwdOf(state, liveInfo, status);
   return {
     id,
-    name: path.win32.basename(cwd) || id.slice(0, 8),
+    name: userNameOf(id, liveInfo) || path.win32.basename(cwd) || id.slice(0, 8),
     state: (state && state.state) || 'idle',
     tool: state ? state.tool || null : null,
     since: (state && state.since) || (liveInfo && liveInfo.startedAt) || Date.now(),
@@ -388,6 +399,7 @@ function buildSnapshot() {
   for (const [id, entry] of states) {
     const state = settledState(markDoneIfDead(id, entry.data, live, now), live.get(id));
     if (isExpiredDone(state, now)) {
+      userNames.delete(id);
       unlinkQuiet(path.join(STATE_DIR, id + '.json'));
       continue;
     }
