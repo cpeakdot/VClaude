@@ -317,10 +317,15 @@ function settledState(state, liveInfo) {
   return Object.assign({}, state, { state: 'idle', tool: null, since: at });
 }
 
+/* A background agent still runs after the parent turn stops: the session file then stays "busy". */
+function isSessionBusy(liveInfo) {
+  return !!liveInfo && ACTIVE_STATUSES.includes(liveInfo.status);
+}
+
 /* No hook fires for a subagent that dies with its parent turn: show it as done. doneAt is when it became stale. */
-function settledAgent(agent, parent, now) {
+function settledAgent(agent, parent, isBusy, now) {
   if (agent.state === 'done') return agent;
-  if (SETTLED_PARENT_STATES.includes(parent.state)) {
+  if (!isBusy && SETTLED_PARENT_STATES.includes(parent.state)) {
     return Object.assign({}, agent, { state: 'done', tool: null, doneAt: parent.since || now });
   }
   const staleAt = (agent.updatedAt || 0) + AGENT_STALE_MS;
@@ -337,11 +342,11 @@ function isObject(value) {
 }
 
 /* A hand-edited or broken state file can hold any value: an agent entry that is not an object is skipped. */
-function agentsOf(state, now) {
+function agentsOf(state, isBusy, now) {
   const agents = (state && state.agents) || {};
   return Object.keys(agents)
     .filter(id => isObject(agents[id]))
-    .map(id => settledAgent(Object.assign({ id }, agents[id]), state, now))
+    .map(id => settledAgent(Object.assign({ id }, agents[id]), state, isBusy, now))
     .filter(agent => isAgentVisible(agent, now))
     .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 }
@@ -352,7 +357,16 @@ function cwdOf(state, liveInfo, status) {
   return cwds.find(cwd => typeof cwd === 'string' && cwd) || '';
 }
 
-function buildSession(id, state, liveInfo, status) {
+/* An idle parent with a running background agent shows the same row as a parent that waits for an agent. */
+function withRunningAgents(state, agents) {
+  if (!state || state.state !== 'idle') return state;
+  if (!agents.some(agent => agent.state !== 'done')) return state;
+  return Object.assign({}, state, { state: 'tool', tool: 'Agent' });
+}
+
+function buildSession(id, savedState, liveInfo, status) {
+  const agents = agentsOf(savedState, isSessionBusy(liveInfo), Date.now());
+  const state = withRunningAgents(savedState, agents);
   const cwd = cwdOf(state, liveInfo, status);
   return {
     id,
@@ -361,7 +375,7 @@ function buildSession(id, state, liveInfo, status) {
     tool: state ? state.tool || null : null,
     since: (state && state.since) || (liveInfo && liveInfo.startedAt) || Date.now(),
     context: contextOf(status),
-    agents: agentsOf(state, Date.now())
+    agents
   };
 }
 
